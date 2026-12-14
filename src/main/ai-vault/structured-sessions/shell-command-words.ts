@@ -106,6 +106,11 @@ const LAUNCHERS = new Set([
   'sudo',
   'nohup',
   'time',
+  'unshare',
+  'chroot',
+  'systemd-run',
+  'numactl',
+  'strace',
   'npx',
   'bunx',
   'wsl',
@@ -124,14 +129,25 @@ const WSL_VALUE_FLAGS = new Set([
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
   ['sudo', new Set(['-u', '-g', '--user', '--group'])],
+  [
+    'unshare',
+    new Set(['--map-user', '--map-group', '--setuid', '--setgid', '--root-user', '--root-group'])
+  ],
+  ['numactl', new Set(['-N', '--interleave', '--preferred', '--physcpubind', '--cpunodebind'])],
+  [
+    'strace',
+    new Set(['-o', '--output', '-p', '--attach', '-e', '--trace', '-s', '--string-limit'])
+  ],
   ['wsl', WSL_VALUE_FLAGS],
   ['wsl.exe', WSL_VALUE_FLAGS]
 ])
+const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([['chroot', 1]])
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
 export function commandProgramIndex(words: readonly string[]): number {
   let launcher = ''
   let launcherIndex = -1
+  let positionalValues = 0
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index]!
     if (ASSIGNMENT.test(word)) {
@@ -142,9 +158,16 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     if (launcher && word.startsWith('-')) {
-      if (LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)) {
+      const valueFlags = LAUNCHER_VALUE_FLAGS.get(launcher)
+      const equalsIndex = word.indexOf('=')
+      const inlineValue = equalsIndex > 0 && valueFlags?.has(word.slice(0, equalsIndex)) === true
+      if (valueFlags?.has(word) || inlineValue) {
         index += 1
       }
+      continue
+    }
+    if (launcher && positionalValues > 0) {
+      positionalValues -= 1
       continue
     }
     const name = commandName(word)
@@ -155,6 +178,7 @@ export function commandProgramIndex(words: readonly string[]): number {
     }
     launcher = name
     launcherIndex = index
+    positionalValues = LAUNCHER_POSITIONAL_VALUES.get(name) ?? 0
   }
   return -1
 }

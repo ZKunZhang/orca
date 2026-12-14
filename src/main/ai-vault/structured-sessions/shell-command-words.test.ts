@@ -23,4 +23,20 @@ describe('commandProgramIndex', () => {
     expect(commandProgramIndex(['wsl', '-d', 'Ubuntu'])).toBe(-1)
     expect(commandProgramIndex(['wsl.exe', '--distribution', 'Ubuntu', '--cd', '/repo'])).toBe(-1)
   })
+
+  it('skips namespace, root, resource and tracing wrappers before the agent', () => {
+    const cases: [string, string][] = [
+      ['unshare -r claude --resume sess-1', 'claude'],
+      ['unshare --map-user 1000 claude --resume sess-1', 'claude'],
+      ['chroot /srv/agents claude --resume sess-1', 'claude'],
+      ['systemd-run --user --scope -- claude --resume sess-1', 'claude'],
+      ['numactl -N 0 claude --resume sess-1', 'claude'],
+      ['strace -o /tmp/orca-trace claude --resume sess-1', 'claude']
+    ]
+    for (const [command, expectedProgram] of cases) {
+      const [words] = [...shellCommands(command)]
+      const programIndex = commandProgramIndex(words!)
+      expect(words?.[programIndex]).toBe(expectedProgram)
+    }
+  })
 })
